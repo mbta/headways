@@ -20,6 +20,14 @@ defmodule Headways.MixProject do
 
   # Run "mix help deps" to learn about dependencies.
   defp deps do
-    []
+    [] ++ dev_deps()
+  end
+
+  defp dev_deps do
+    [
+      {:credo, "~> 1.7", only: [:dev, :test]},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:lcov_ex, "~> 0.3", only: :test, runtime: false}
+    ]
   end
 end

@@ -20,10 +20,13 @@ erl_crash.dump
 *.ez
 
 # Ignore package tarball (built via "mix hex.build").
-gtfs_route_branching-*.tar
+headways-*.tar
 
 # Ignore the directory created by the ElixirLS VSCode plugin
 .elixir_ls/
 
 # Detritus left behind by macOS Finder
 .DS_Store
+
+# Local environment variables
+.envrc
