@@ -20,7 +20,7 @@ defmodule Headways.MixProject do
 
   # Run "mix help deps" to learn about dependencies.
   defp deps do
-    [] ++ dev_deps()
+    [{:tz, "~> 0.28"}] ++ dev_deps()
   end
 
   defp dev_deps do
