@@ -10,3 +10,13 @@ def deps do
   ]
 end
 ```
+
+## Usage
+
+> The calculation functions are currently stubs; the types and
+> documented contracts are stable enough to build consumer adapters against.
+```elixir
+{:ok, snapshot} = Headways.calculate_day(schedules, ~D[2026-09-30])
+# or
+{:ok, snapshot} = Headways.calculate_window(schedules, time_window)
+```
