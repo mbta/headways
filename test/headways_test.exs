@@ -18,7 +18,7 @@ defmodule HeadwaysTest do
   }
 
   describe "calculate_day/2" do
-    test "returns a stub snapshot for each effective window" do
+    test "returns a stub snapshot for each time window" do
       assert {:ok, snapshots} = Headways.calculate_day([@schedule], ~D[2026-09-30])
 
       assert length(snapshots) == 10
@@ -65,9 +65,9 @@ defmodule HeadwaysTest do
     end
   end
 
-  describe "effective_windows/1" do
+  describe "time_windows/1" do
     test "returns contiguous America/New_York windows for the service day" do
-      windows = Headways.effective_windows(~D[2026-09-30])
+      windows = Headways.time_windows(~D[2026-09-30])
 
       assert Enum.map(windows, &DateTime.to_time(&1.start_time)) ==
                [~T[03:00:00], ~T[07:00:00], ~T[09:00:00], ~T[11:00:00], ~T[13:00:00]] ++
@@ -84,7 +84,7 @@ defmodule HeadwaysTest do
     test "matches the windows used by calculate_day/2" do
       {:ok, snapshots} = Headways.calculate_day([], ~D[2026-09-30])
 
-      assert Enum.map(snapshots, & &1.window) == Headways.effective_windows(~D[2026-09-30])
+      assert Enum.map(snapshots, & &1.window) == Headways.time_windows(~D[2026-09-30])
     end
   end
 

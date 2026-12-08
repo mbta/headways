@@ -1,6 +1,6 @@
 defmodule Headways.Query do
   @moduledoc """
-  Lookup query shapes accepted by the managed runtime's `get` functions).
+  Lookup query shapes accepted by the managed runtime's `get` functions.
 
   ## Child platform
 

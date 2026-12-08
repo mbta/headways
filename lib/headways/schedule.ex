@@ -30,7 +30,7 @@ defmodule Headways.Schedule do
       time zone (or UTC offset) is accepted; the library compares absolute
       instants, so `2026-09-30T08:00:00-04:00` and `2026-09-30T12:00:00Z` are the
       same departure.
-    * Effective windows are defined in `America/New_York` wall-clock time.
+    * Time windows are defined in `America/New_York` wall-clock time.
     * Intervals between departures are computed from absolute instants, so
       daylight saving transitions do not produce negative or inflated gaps
       (01:50 EDT -> 01:05 EST is a 15 minute interval).

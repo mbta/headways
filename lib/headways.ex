@@ -21,13 +21,13 @@ defmodule Headways do
   @stub_range {7, 12}
 
   @doc """
-  Calculates headways for one explicit effective time window.
+  Calculates headways for one explicit fixed time window.
 
   `schedules` is a list of normalized `Headways.Schedule` records for a single
   `direction_id`. Departures outside `time_window` are ignored, so callers may
   pass a full day of schedules. `time_window` must be one of the library's
-  effective windows (see `Headways.TimeWindow`); calculating on demand uses the
-  same absolute windows as a full-day calculation, never a rolling window
+  fixed windows (see `Headways.TimeWindow`); calculating on demand uses the
+  same fixed windows as a full-day calculation, never a rolling window
   starting at request time.
 
   The returned snapshot covers exactly `time_window` and contains one entry per
@@ -43,7 +43,7 @@ defmodule Headways do
     * `{:error, {:mixed_direction_ids, direction_ids}}` - `schedules` contains
       more than one `direction_id`.
     * `{:error, {:invalid_time_window, reason}}` - `time_window` is not a
-      valid effective window.
+      valid time window.
 
   A window with no or too few departures is **not** an error; it produces
   entries whose result is `{:error, :no_service}` or
@@ -86,7 +86,7 @@ defmodule Headways do
   end
 
   @doc """
-  Calculates headways for every effective window represented in `schedules`
+  Calculates headways for every time window represented in `schedules`
   for one service day.
 
   Window boundaries are resolved in `America/New_York`, so a time zone
@@ -98,7 +98,7 @@ defmodule Headways do
   ## Stub behavior
 
   Currently runs the (stubbed) schedule validation and returns one
-  `Headways.Snapshot` per effective window of `service_day`, built the same way
+  `Headways.Snapshot` per time window of `service_day`, built the same way
   as `calculate_window/2`. Until service start and end are derived from the
   schedules, the first window starts at 03:00 on `service_day` and the last
   ends at 03:00 the following day.
@@ -107,21 +107,20 @@ defmodule Headways do
           {:ok, [Snapshot.t()]} | {:error, Validation.schedule_error()}
   def calculate_day(schedules, %Date{} = service_day) when is_list(schedules) do
     with :ok <- Validation.validate_schedules(schedules) do
-      {:ok, Enum.map(effective_windows(service_day), &stub_snapshot(schedules, &1))}
+      {:ok, Enum.map(time_windows(service_day), &stub_snapshot(schedules, &1))}
     end
   end
 
   @doc """
-  Returns the effective `Headways.TimeWindow`s for `service_day`, in
-  chronological order.
+  Returns the `Headways.TimeWindow`s for `service_day`, in chronological order.
 
   These are the windows used by `calculate_day/2`, and the only windows
   accepted by `calculate_window/2`, so consumers can use this to pick a window
   to calculate on demand. Boundaries are resolved in `America/New_York` (see
   `Headways.TimeWindow.local_datetime/2`).
   """
-  @spec effective_windows(Date.t()) :: [TimeWindow.t()]
-  def effective_windows(%Date{} = service_day) do
+  @spec time_windows(Date.t()) :: [TimeWindow.t()]
+  def time_windows(%Date{} = service_day) do
     service_boundary = TimeWindow.service_boundary()
 
     boundaries =

@@ -25,7 +25,7 @@ defmodule Headways.Validation do
 
     * `:not_a_schedule` - the element is not a `Headways.Schedule` struct.
     * `{:invalid_field, field}` - a field is missing or has the wrong type,
-      e.g. `{:invalid_field, :departure_time}` for a `NaiveDateTime` or `nil`.
+      e.g. `{:invalid_field, :departure_time}` for a `NaiveDateTime` passed in.
     * `:missing_stop` - neither `stop_id` nor `parent_stop_id` is set.
   """
   @type invalid_schedule_reason :: :not_a_schedule | :missing_stop | {:invalid_field, atom()}
@@ -48,12 +48,11 @@ defmodule Headways.Validation do
 
     * `:not_a_time_window` - the argument is not a `Headways.TimeWindow`.
     * `:end_not_after_start` - `end_time` is not strictly after `start_time`.
-    * `:not_an_effective_window` - the boundaries do not match one of the
-      library's effective windows for `service_date` (see `Headways.TimeWindow`).
+    * `:unknown_time_window` - the boundaries do not match one of the
+      library's time windows for `service_date` (see `Headways.TimeWindow`).
   """
   @type time_window_error ::
-          {:invalid_time_window,
-           :not_a_time_window | :end_not_after_start | :not_an_effective_window}
+          {:invalid_time_window, :not_a_time_window | :end_not_after_start | :unknown_time_window}
 
   @typedoc """
   Errors returned by `validate_query/1`.
@@ -108,7 +107,7 @@ defmodule Headways.Validation do
   end
 
   @doc """
-  Validates an explicit effective time window.
+  Validates an explicit time window.
 
   ## Examples
 
@@ -119,13 +118,13 @@ defmodule Headways.Validation do
       })
       #=> :ok
 
-      # 08:00-10:00 straddles two effective windows
+      # 08:00-10:00 straddles two time windows
       Headways.Validation.validate_time_window(%Headways.TimeWindow{
         service_date: ~D[2026-09-30],
         start_time: DateTime.from_naive!(~N[2026-09-30 08:00:00], "America/New_York"),
         end_time: DateTime.from_naive!(~N[2026-09-30 10:00:00], "America/New_York")
       })
-      #=> {:error, {:invalid_time_window, :not_an_effective_window}}
+      #=> {:error, {:invalid_time_window, :unknown_time_window}}
   """
   @spec validate_time_window(TimeWindow.t()) :: :ok | {:error, time_window_error()}
   def validate_time_window(_time_window), do: :ok

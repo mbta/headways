@@ -19,7 +19,7 @@ defmodule Headways.Snapshot do
     * `:route_ids` - the original route IDs whose departures were merged, e.g.
       `["Red"]`, `["Green-D"]`, or `["Green-B", "Green-C", "Green-D", "Green-E"]`.
       Required for parent station entries; optional for platform entries.
-    * `:window` - the effective `Headways.TimeWindow` this entry applies to.
+    * `:window` - the `Headways.TimeWindow` this entry applies to.
     * `:result` - `{:ok, range}`, or an error when schedule coverage is complete
       but no range can be calculated:
       * `:no_service` - no departures were scheduled in the window.
