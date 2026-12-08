@@ -26,13 +26,91 @@ defmodule Headways.ValidationTest do
     end
   end
 
-  test "validate_time_window/1 accepts a time window" do
-    window = %TimeWindow{
-      start_time: ~U[2026-09-30 11:00:00Z],
-      end_time: ~U[2026-09-30 13:00:00Z]
-    }
+  describe "validate_schedules/1 field checks" do
+    test "rejects elements that are not schedules" do
+      assert {:error, {:invalid_schedule, 0, :not_a_schedule}} =
+               Validation.validate_schedules([%{stop_id: "70085"}])
+    end
 
-    assert :ok = Validation.validate_time_window(window)
+    test "rejects missing or mistyped fields" do
+      for {field, value} <- [
+            trip_id: nil,
+            trip_id: "",
+            route_id: :red,
+            direction_id: 2,
+            departure_time: ~N[2026-09-30 08:00:00],
+            departure_time: nil,
+            stop_id: 70_085,
+            parent_stop_id: ""
+          ] do
+        assert {:error, {:invalid_schedule, 0, {:invalid_field, ^field}}} =
+                 Validation.validate_schedules([schedule([{:stop_id, "70085"}, {field, value}])])
+      end
+    end
+
+    test "rejects schedules in more than one direction" do
+      assert {:error, {:mixed_direction_ids, [0, 1]}} =
+               Validation.validate_schedules([
+                 schedule(stop_id: "70085", direction_id: 1),
+                 schedule(stop_id: "70085", direction_id: 0)
+               ])
+    end
+
+    test "reports invalid records before mixed directions" do
+      assert {:error, {:invalid_schedule, 1, :missing_stop}} =
+               Validation.validate_schedules([
+                 schedule(stop_id: "70085", direction_id: 1),
+                 schedule(direction_id: 0)
+               ])
+    end
+  end
+
+  describe "validate_time_window/1" do
+    test "accepts every effective window, in any time zone" do
+      for date <- [~D[2026-09-30], ~D[2026-03-07], ~D[2026-10-31]],
+          window <- Headways.effective_windows(date) do
+        assert :ok = Validation.validate_time_window(window)
+
+        assert :ok =
+                 Validation.validate_time_window(%TimeWindow{
+                   start_time: DateTime.shift_zone!(window.start_time, "Etc/UTC"),
+                   end_time: DateTime.shift_zone!(window.end_time, "Etc/UTC")
+                 })
+      end
+    end
+
+    test "rejects windows that are not effective windows" do
+      for {start_time, end_time} <- [
+            {~U[2026-09-30 12:00:00Z], ~U[2026-09-30 14:00:00Z]},
+            {~U[2026-09-30 11:00:00Z], ~U[2026-09-30 15:00:00Z]},
+            {~U[2026-09-30 07:00:00Z], ~U[2026-09-30 10:00:00Z]}
+          ] do
+        assert {:error, {:invalid_time_window, :not_an_effective_window}} =
+                 Validation.validate_time_window(%TimeWindow{
+                   start_time: start_time,
+                   end_time: end_time
+                 })
+      end
+    end
+
+    test "rejects windows that do not end after they start" do
+      assert {:error, {:invalid_time_window, :end_not_after_start}} =
+               Validation.validate_time_window(%TimeWindow{
+                 start_time: ~U[2026-09-30 13:00:00Z],
+                 end_time: ~U[2026-09-30 11:00:00Z]
+               })
+    end
+
+    test "rejects values that are not time windows" do
+      for value <- [
+            nil,
+            %{start_time: ~U[2026-09-30 11:00:00Z], end_time: ~U[2026-09-30 13:00:00Z]},
+            %TimeWindow{start_time: ~N[2026-09-30 07:00:00], end_time: ~N[2026-09-30 09:00:00]}
+          ] do
+        assert {:error, {:invalid_time_window, :not_a_time_window}} =
+                 Validation.validate_time_window(value)
+      end
+    end
   end
 
   test "validate_query/1 accepts both query shapes" do

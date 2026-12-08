@@ -8,14 +8,6 @@ defmodule Headways.Validation do
   before doing any work, and return their errors unchanged, so consumers can
   also call them directly (e.g. in an adapter's tests) to check normalized
   input.
-
-  > #### Stubbed {: .warning}
-  >
-  > `validate_schedules/1` currently only checks that each schedule has a
-  > `stop_id` or `parent_stop_id`, and `validate_time_window/1` accepts any
-  > input and returns `:ok`. The documented error reasons are the contract that
-  > the real implementation will follow. `validate_query/1` is fully
-  > implemented.
   """
 
   alias Headways.{Query, Schedule, TimeWindow}
@@ -49,7 +41,7 @@ defmodule Headways.Validation do
     * `:not_a_time_window` - the argument is not a `Headways.TimeWindow`.
     * `:end_not_after_start` - `end_time` is not strictly after `start_time`.
     * `:not_an_effective_window` - the boundaries do not match one of the
-      library's effective windows for `service_date` (see `Headways.TimeWindow`).
+      library's effective windows (see `Headways.TimeWindow.effective_windows/1`).
   """
   @type time_window_error ::
           {:invalid_time_window,
@@ -96,16 +88,61 @@ defmodule Headways.Validation do
   """
   @spec validate_schedules([Schedule.t()]) :: :ok | {:error, schedule_error()}
   def validate_schedules(schedules) when is_list(schedules) do
+    with :ok <- validate_each_schedule(schedules) do
+      case schedules |> Enum.map(& &1.direction_id) |> Enum.uniq() |> Enum.sort() do
+        [_ | [_ | _]] = direction_ids -> {:error, {:mixed_direction_ids, direction_ids}}
+        _ -> :ok
+      end
+    end
+  end
+
+  @spec validate_each_schedule([term()]) :: :ok | {:error, schedule_error()}
+  defp validate_each_schedule(schedules) do
     schedules
     |> Enum.with_index()
-    |> Enum.find_value(:ok, fn
-      {%Schedule{stop_id: nil, parent_stop_id: nil}, index} ->
-        {:error, {:invalid_schedule, index, :missing_stop}}
-
-      _ ->
-        nil
+    |> Enum.find_value(:ok, fn {schedule, index} ->
+      case validate_schedule(schedule) do
+        :ok -> nil
+        {:error, reason} -> {:error, {:invalid_schedule, index, reason}}
+      end
     end)
   end
+
+  @schedule_fields [
+    :trip_id,
+    :route_id,
+    :direction_id,
+    :departure_time,
+    :stop_id,
+    :parent_stop_id
+  ]
+
+  @spec validate_schedule(term()) :: :ok | {:error, invalid_schedule_reason()}
+  defp validate_schedule(%Schedule{} = schedule) do
+    invalid_field =
+      Enum.find(@schedule_fields, &(not valid_field?(&1, Map.fetch!(schedule, &1))))
+
+    cond do
+      invalid_field -> {:error, {:invalid_field, invalid_field}}
+      is_nil(schedule.stop_id) and is_nil(schedule.parent_stop_id) -> {:error, :missing_stop}
+      true -> :ok
+    end
+  end
+
+  defp validate_schedule(_schedule), do: {:error, :not_a_schedule}
+
+  @spec valid_field?(atom(), term()) :: boolean()
+  defp valid_field?(field, value) when field in [:trip_id, :route_id],
+    do: non_empty_string?(value)
+
+  defp valid_field?(:direction_id, value), do: value in [0, 1]
+  defp valid_field?(:departure_time, value), do: match?(%DateTime{}, value)
+
+  defp valid_field?(field, value) when field in [:stop_id, :parent_stop_id],
+    do: is_nil(value) or non_empty_string?(value)
+
+  @spec non_empty_string?(term()) :: boolean()
+  defp non_empty_string?(value), do: is_binary(value) and value != ""
 
   @doc """
   Validates an explicit effective time window.
@@ -113,7 +150,6 @@ defmodule Headways.Validation do
   ## Examples
 
       Headways.Validation.validate_time_window(%Headways.TimeWindow{
-        service_date: ~D[2026-09-30],
         start_time: DateTime.from_naive!(~N[2026-09-30 07:00:00], "America/New_York"),
         end_time: DateTime.from_naive!(~N[2026-09-30 09:00:00], "America/New_York")
       })
@@ -121,14 +157,29 @@ defmodule Headways.Validation do
 
       # 08:00-10:00 straddles two effective windows
       Headways.Validation.validate_time_window(%Headways.TimeWindow{
-        service_date: ~D[2026-09-30],
         start_time: DateTime.from_naive!(~N[2026-09-30 08:00:00], "America/New_York"),
         end_time: DateTime.from_naive!(~N[2026-09-30 10:00:00], "America/New_York")
       })
       #=> {:error, {:invalid_time_window, :not_an_effective_window}}
   """
-  @spec validate_time_window(TimeWindow.t()) :: :ok | {:error, time_window_error()}
-  def validate_time_window(_time_window), do: :ok
+  @spec validate_time_window(TimeWindow.t() | term()) :: :ok | {:error, time_window_error()}
+  def validate_time_window(
+        %TimeWindow{start_time: %DateTime{} = start_time, end_time: %DateTime{} = end_time} =
+          time_window
+      ) do
+    cond do
+      DateTime.compare(end_time, start_time) != :gt ->
+        {:error, {:invalid_time_window, :end_not_after_start}}
+
+      is_nil(TimeWindow.find_effective_window(time_window)) ->
+        {:error, {:invalid_time_window, :not_an_effective_window}}
+
+      true ->
+        :ok
+    end
+  end
+
+  def validate_time_window(_time_window), do: {:error, {:invalid_time_window, :not_a_time_window}}
 
   @doc """
   Validates a lookup query against the shapes defined in `Headways.Query`.

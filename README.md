@@ -13,10 +13,15 @@ end
 
 ## Usage
 
-> The calculation functions are currently stubs; the types and
-> documented contracts are stable enough to build consumer adapters against.
 ```elixir
-{:ok, snapshot} = Headways.calculate_day(schedules, ~D[2026-09-30])
-# or
-{:ok, snapshot} = Headways.calculate_window(schedules, time_window)
+# One Headways.Snapshot per platform / station route set, for every effective window of the day
+{:ok, snapshots} = Headways.calculate_day(schedules, ~D[2026-09-30])
+
+# ...or for a single effective window (see Headways.effective_windows/1)
+[_, window | _] = Headways.effective_windows(~D[2026-09-30])
+{:ok, snapshots} = Headways.calculate_window(schedules, window)
+
+# Store snapshots however you like, e.g. as JSON
+json = Headways.Snapshot.encode(snapshots)
+{:ok, ^snapshots} = Headways.Snapshot.decode(json)
 ```

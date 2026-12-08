@@ -57,6 +57,60 @@ defmodule Headways.TimeWindow do
     end
   end
 
+  @doc """
+  Returns the effective windows for `service_date`, in chronological order:
+  `service_start`-07:00, 07:00-09:00, ..., 21:00-23:00, 23:00-`service_end`,
+  where the service starts at `service_boundary/0` on `service_date` and ends at
+  `service_boundary/0` on the following calendar day.
+  """
+  @spec effective_windows(Date.t()) :: [t()]
+  def effective_windows(%Date{} = service_date) do
+    boundaries =
+      [local_datetime(service_date, @service_boundary)] ++
+        Enum.map(@window_boundaries, &local_datetime(service_date, &1)) ++
+        [local_datetime(Date.add(service_date, 1), @service_boundary)]
+
+    boundaries
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.map(fn [start_time, end_time] ->
+      %__MODULE__{start_time: start_time, end_time: end_time}
+    end)
+  end
+
+  @doc """
+  Returns the effective window from `effective_windows/1` with the same
+  boundary instants as `time_window`, or `nil` if there is none. Boundaries are
+  compared as absolute instants, so a window given in UTC matches its
+  `America/New_York` equivalent.
+  """
+  @spec find_effective_window(t()) :: t() | nil
+  def find_effective_window(%__MODULE__{start_time: start_time, end_time: end_time}) do
+    local_start = to_local(start_time)
+
+    # The service date is the local start date, except for the post-midnight portion of a day.
+    service_date =
+      if Time.compare(DateTime.to_time(local_start), @service_boundary) == :lt,
+        do: Date.add(DateTime.to_date(local_start), -1),
+        else: DateTime.to_date(local_start)
+
+    Enum.find(effective_windows(service_date), fn window ->
+      DateTime.compare(window.start_time, start_time) == :eq and
+        DateTime.compare(window.end_time, end_time) == :eq
+    end)
+  end
+
+  @doc "Whether `datetime` is within the half-open window `[start_time, end_time)`."
+  @spec contains?(t(), DateTime.t()) :: boolean()
+  def contains?(%__MODULE__{start_time: start_time, end_time: end_time}, %DateTime{} = datetime) do
+    DateTime.compare(datetime, start_time) != :lt and DateTime.compare(datetime, end_time) == :lt
+  end
+
+  @doc "Shifts `datetime` into `America/New_York`."
+  @spec to_local(DateTime.t()) :: DateTime.t()
+  def to_local(%DateTime{} = datetime) do
+    DateTime.shift_zone!(datetime, @time_zone, time_zone_database())
+  end
+
   @spec time_zone_database() :: Calendar.time_zone_database()
   defp time_zone_database do
     case Calendar.get_time_zone_database() do
