@@ -13,12 +13,12 @@ defmodule Headways.ScheduleProvider do
 
   alias Headways.{Schedule, TimeWindow}
 
-  @typedoc "An effective window the runtime needs covered. See `Headways.TimeWindow`."
+  @typedoc "A fixed time window the runtime needs covered. See `Headways.TimeWindow`."
   @type window :: TimeWindow.t()
 
   @typedoc """
   Data the runtime needs. `service_dates` are the service days to cover.
-  `windows` are the effective windows within them to cover.
+  `windows` are the fixed time windows within them to cover.
   """
   @type request :: %{service_dates: [Date.t()], windows: [window()]}
 
@@ -26,7 +26,7 @@ defmodule Headways.ScheduleProvider do
   Schedule data returned by a provider.
 
     * `:schedules` (required): normalized departures for the request.
-    * `:coverage`: the effective windows the provider has fully covered.
+    * `:coverage`: the fixed time windows the provider has fully covered.
       Defaults to the requested `windows`. Windows left out are treated as
       missing coverage, not as having no service.
     * `:version`: the published schedule version in the data, or `:unknown`.

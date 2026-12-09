@@ -7,7 +7,7 @@ defmodule Headways.Runtime do
   `Headways.get_all/3`, and `Headways.status/0`.
 
   ## Lookup results - `get` and `get_all` return:
-    * `{:ok, value}`: a calculated value for the requested effective window,
+    * `{:ok, value}`: a calculated value for the requested fixed time window,
       and no newer schedule version is waiting to be published. A failed
       refresh alone does not invalidate a value.
     * `{:stale, value}`: the value comes from a replaced schedule version. Or,
@@ -48,7 +48,7 @@ defmodule Headways.Runtime do
   Options for `get/2` and `get_all/3`.
 
     * `:time`: the time to look up. Defaults to now. The value for the
-      effective window containing `:time` is returned.
+      fixed window containing `:time` is returned.
   """
   @type get_option :: {:time, DateTime.t()}
 
@@ -75,7 +75,7 @@ defmodule Headways.Runtime do
       `:unknown` if the provider does not report versions.
     * `:source_retrieved_at`: the provider's `:retrieved_at` for the applied data.
     * `:consecutive_failures`: failed refreshes since the last success.
-    * `:coverage`: effective windows currently in the cache.
+    * `:coverage`: fixed time windows currently in the cache.
   """
   @type status :: %{
           load_state: :not_loaded | :loaded,
