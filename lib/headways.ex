@@ -9,7 +9,7 @@ defmodule Headways do
   headways, or all Green Line branches to get a combined headway.
   """
 
-  alias Headways.{Schedule, Snapshot, TimeWindow, Validation}
+  alias Headways.{Query, Runtime, Schedule, Snapshot, TimeWindow, Validation}
 
   @typedoc "Low and high headway in whole minutes. See `Headways.Range`."
   @type range :: Headways.Range.t()
@@ -134,6 +134,75 @@ defmodule Headways do
       %TimeWindow{start_time: start_time, end_time: end_time}
     end)
   end
+
+  @doc """
+  Returns a child spec so the managed runtime can be started in a supervision
+  tree with `{Headways, opts}`. See `start_link/1`.
+  """
+  defdelegate child_spec(opts), to: Runtime
+
+  @doc """
+  Starts the optional managed runtime.
+
+  This creates the cache and returns right away. The first schedule load and
+  calculation run in the background, and `get/2` returns
+  `{:error, :not_loaded}` until they finish. Provider failures never stop the
+  application from starting. See `Headways.Runtime` for refresh and staleness
+  rules.
+
+  ## Options
+
+    * `:schedule_provider` (required): a module implementing
+      `Headways.ScheduleProvider`, or `{module, opts}` to pass
+      provider-specific options to `c:Headways.ScheduleProvider.load/2`.
+    * `:refresh`: set to `false` in tests to start the cache without calling
+      the provider. Defaults to `true`.
+
+  ## Stub behavior
+  Checks the options and starts a process, but never calls the provider.
+  """
+  @spec start_link([Runtime.option()]) :: Agent.on_start()
+  defdelegate start_link(opts), to: Runtime
+
+  @doc """
+  Looks up the headway range for `query` in the managed runtime's cache.
+
+  See `Headways.Runtime` for the full policy.
+
+  ## Stub behavior
+  Always returns `{:ok, {7, 12}}` for a well-formed query.
+  """
+  @spec get(Query.t()) :: Runtime.get_result()
+  @spec get(Query.t(), [Runtime.get_option()]) :: Runtime.get_result()
+  defdelegate get(query, opts \\ []), to: Runtime
+
+  @doc """
+  Returns one headway range per route serving `parent_stop_id` in
+  `direction_id`, keyed by original route ID. Use this when a touchpoint
+  needs a per-route breakdown, like at a shared stop served by multiple routes.
+
+  See `Headways.Runtime` for the full policy.
+
+  ## Stub behavior
+  Always returns `{:ok, %{"Red" => {7, 12}}}`.
+  """
+  @spec get_all(String.t(), Schedule.direction_id()) :: Runtime.get_all_result()
+  @spec get_all(String.t(), Schedule.direction_id(), [Runtime.get_option()]) ::
+          Runtime.get_all_result()
+  defdelegate get_all(parent_stop_id, direction_id, opts \\ []), to: Runtime
+
+  @doc """
+  Reports the managed runtime's load state, refresh health, schedule versions
+  and cache coverage. See `t:Headways.Runtime.status/0` for each field.
+
+  Consumers own logging and alerting, for example for failed first loads,
+  repeated failures, or coverage running out.
+
+  ## Stub behavior
+  Returns a fixed `:loaded` status with no coverage.
+  """
+  @spec status() :: Runtime.status()
+  defdelegate status(), to: Runtime
 
   # To be removed - stub implementation for snapshots
   @spec stub_snapshot([Schedule.t()], TimeWindow.t()) :: Snapshot.t()
