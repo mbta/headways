@@ -60,4 +60,136 @@ defmodule Headways.Snapshot do
           window: Headways.TimeWindow.t(),
           result: result()
         }
+
+  @typedoc "Errors returned when deserializing a snapshot."
+  @type decode_error :: {:invalid_snapshot, term()}
+
+  @status_by_name %{
+    "ok" => :ok,
+    "no_service" => :no_service,
+    "insufficient_departures" => :insufficient_departures
+  }
+
+  @doc "Converts a snapshot into a JSON-safe map with string keys."
+  @spec to_map(t()) :: map()
+  def to_map(%__MODULE__{window: window, result: result} = snapshot) do
+    {status, range} =
+      case result do
+        {:ok, {low, high}} -> {"ok", [low, high]}
+        {:error, reason} -> {Atom.to_string(reason), nil}
+      end
+
+    %{
+      "stop_id" => snapshot.stop_id,
+      "direction_id" => snapshot.direction_id,
+      "route_ids" => snapshot.route_ids,
+      "start_time" => DateTime.to_iso8601(window.start_time),
+      "end_time" => DateTime.to_iso8601(window.end_time),
+      "status" => status,
+      "range" => range
+    }
+  end
+
+  @doc "Builds a snapshot from a map produced by `to_map/1`."
+  @spec from_map(map()) :: {:ok, t()} | {:error, decode_error()}
+  def from_map(%{} = map) do
+    with {:ok, stop_id} <- fetch(map, "stop_id", &non_empty_string?/1),
+         {:ok, direction_id} <- fetch(map, "direction_id", &(&1 in [nil, 0, 1])),
+         {:ok, route_ids} <- fetch(map, "route_ids", &route_ids?/1),
+         {:ok, start_time} <- fetch_datetime(map, "start_time"),
+         {:ok, end_time} <- fetch_datetime(map, "end_time"),
+         {:ok, result} <- parse_result(map["status"], map["range"]) do
+      {:ok,
+       %__MODULE__{
+         stop_id: stop_id,
+         direction_id: direction_id,
+         route_ids: route_ids,
+         window: %Headways.TimeWindow{start_time: start_time, end_time: end_time},
+         result: result
+       }}
+    end
+  end
+
+  def from_map(other), do: {:error, {:invalid_snapshot, {:not_a_map, other}}}
+
+  @doc "Encodes a snapshot, or a list of snapshots, as a JSON string."
+  @spec encode(t() | [t()]) :: String.t()
+  def encode(snapshots) when is_list(snapshots),
+    do: snapshots |> Enum.map(&to_map/1) |> JSON.encode!()
+
+  def encode(%__MODULE__{} = snapshot), do: snapshot |> to_map() |> JSON.encode!()
+
+  @doc """
+  Decodes a JSON string produced by `encode/1`. Returns a single snapshot or a
+  list, matching what was encoded.
+  """
+  @spec decode(String.t()) :: {:ok, t() | [t()]} | {:error, decode_error()}
+  def decode(json) when is_binary(json) do
+    case JSON.decode(json) do
+      {:ok, maps} when is_list(maps) -> decode_list(maps)
+      {:ok, map} -> from_map(map)
+      {:error, reason} -> {:error, {:invalid_snapshot, {:invalid_json, reason}}}
+    end
+  end
+
+  @spec decode_list([term()]) :: {:ok, [t()]} | {:error, decode_error()}
+  defp decode_list(maps) do
+    maps
+    |> Enum.reduce_while({:ok, []}, fn map, {:ok, acc} ->
+      case from_map(map) do
+        {:ok, snapshot} -> {:cont, {:ok, [snapshot | acc]}}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, snapshots} -> {:ok, Enum.reverse(snapshots)}
+      error -> error
+    end
+  end
+
+  @spec fetch(map(), String.t(), (term() -> boolean())) ::
+          {:ok, term()} | {:error, decode_error()}
+  defp fetch(map, key, valid?) do
+    value = Map.get(map, key)
+    if valid?.(value), do: {:ok, value}, else: invalid_field(key)
+  end
+
+  @spec fetch_datetime(map(), String.t()) :: {:ok, DateTime.t()} | {:error, decode_error()}
+  defp fetch_datetime(map, key) do
+    with value when is_binary(value) <- Map.get(map, key),
+         {:ok, datetime, _offset} <- DateTime.from_iso8601(value) do
+      {:ok, Headways.TimeWindow.to_local(datetime)}
+    else
+      _ -> invalid_field(key)
+    end
+  end
+
+  @spec parse_result(term(), term()) :: {:ok, result()} | {:error, decode_error()}
+  defp parse_result("ok", [low, high])
+       when is_integer(low) and is_integer(high) and 0 < low and low <= high,
+       do: {:ok, {:ok, {low, high}}}
+
+  defp parse_result("ok", _range), do: invalid_field("range")
+
+  defp parse_result(status, nil) when is_map_key(@status_by_name, status),
+    do: {:ok, {:error, Map.fetch!(@status_by_name, status)}}
+
+  defp parse_result(status, _range) when is_map_key(@status_by_name, status),
+    do: invalid_field("range")
+
+  defp parse_result(_status, _range), do: invalid_field("status")
+
+  @spec route_ids?(term()) :: boolean()
+  defp route_ids?(nil), do: true
+
+  defp route_ids?(route_ids) when is_list(route_ids),
+    do: Enum.all?(route_ids, &non_empty_string?/1)
+
+  defp route_ids?(_route_ids), do: false
+
+  @spec non_empty_string?(term()) :: boolean()
+  defp non_empty_string?(value), do: is_binary(value) and value != ""
+
+  @spec invalid_field(String.t()) :: {:error, decode_error()}
+  defp invalid_field(key), do: {:error, {:invalid_snapshot, {:invalid_field, key}}}
 end
