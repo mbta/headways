@@ -89,12 +89,14 @@ defmodule Headways.TimeWindow do
     DateTime.shift_zone!(datetime, @time_zone_eastern, time_zone_database())
   end
 
-  # Resolves a wall-clock `time` on `date` to a `DateTime` in `time_zone/0`.
-  # Uses the application's configured time zone database, or
-  # `Tz.TimeZoneDatabase` if only Elixir's default UTC-only database is
-  # configured, so callers do not need to configure one.
+  @doc false
   @spec local_datetime(Date.t(), Time.t()) :: DateTime.t()
   def local_datetime(%Date{} = date, %Time{} = time) do
+    # Resolves a wall-clock `time` on `date` to a `DateTime` in `time_zone/0`.
+    # Uses the application's configured time zone database, or
+    # `Tz.TimeZoneDatabase` if only Elixir's default UTC-only database is
+    # configured, so callers do not need to configure one.
+
     case DateTime.new(date, time, @time_zone_eastern, time_zone_database()) do
       {:ok, datetime} ->
         datetime
