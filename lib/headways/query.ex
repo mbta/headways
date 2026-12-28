@@ -10,12 +10,14 @@ defmodule Headways.Query do
 
   ## Parent station
 
-  The range is calculated from departures for the selected routes in that
-  direction across all of the station's platforms. Use this for touchpoints
-  that describe the whole station.
+  The range is calculated from departures in that direction across all of the
+  station's platforms. Use this for touchpoints that describe the whole station.
 
-  `route_ids` selects which original route IDs were merged for the entry, and
-  is compared as a set (order does not matter):
+  `route_ids` selects an entry containing all requested routes, irrespective of
+  order. An exact match is preferred; otherwise the matching entry with the
+  fewest routes is returned. If multiple smallest matches exist, the lookup
+  returns `{:error, :ambiguous_routes}`. A matched range can therefore include
+  departures from routes not requested.
 
       # Combined Green Line headway at Copley
       %{
