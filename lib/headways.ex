@@ -128,22 +128,24 @@ defmodule Headways do
     * `:schedule_provider` (required): a module implementing
       `Headways.ScheduleProvider`, or `{module, opts}` to pass
       provider-specific options to `c:Headways.ScheduleProvider.load/2`.
-    * `:refresh`: set to `false` in tests to start the cache without calling
-      the provider. Defaults to `true`.
-
-  ## Stub behavior
-  Checks the options and starts a process, but never calls the provider.
+    * `:refresh`: set to `false` in tests to start an empty cache without
+      calling the provider. Defaults to `true`.
+    * `:refresh_interval`: milliseconds between provider loads.
+    * `:refresh_timeout`: maximum provider load duration in milliseconds.
   """
-  @spec start_link([Runtime.option()]) :: Agent.on_start()
+  @spec start_link([Runtime.option()]) :: Supervisor.on_start()
   defdelegate start_link(opts), to: Runtime
 
   @doc """
   Looks up the headway range for `query` in the managed runtime's cache.
 
+  A parent station query can match an entry containing additional routes;
+  see `Headways.Query` for selection and ambiguity rules.
+
   See `Headways.Runtime` for the full policy.
 
-  ## Stub behavior
-  Always returns `{:ok, {7, 12}}` for a well-formed query.
+  The requested time defaults to the current time. Lookups never invoke the
+  schedule provider.
   """
   @spec get(Query.t()) :: Runtime.get_result()
   @spec get(Query.t(), [Runtime.get_option()]) :: Runtime.get_result()
@@ -153,11 +155,10 @@ defmodule Headways do
   Returns one headway range per route serving `parent_stop_id` in
   `direction_id`, keyed by original route ID. Use this when a touchpoint
   needs a per-route breakdown, like at a shared stop served by multiple routes.
+  Only individually calculated route entries are included.
 
   See `Headways.Runtime` for the full policy.
 
-  ## Stub behavior
-  Always returns `{:ok, %{"Red" => {7, 12}}}`.
   """
   @spec get_all(String.t(), Schedule.direction_id()) :: Runtime.get_all_result()
   @spec get_all(String.t(), Schedule.direction_id(), [Runtime.get_option()]) ::
@@ -171,9 +172,16 @@ defmodule Headways do
   Consumers own logging and alerting, for example for failed first loads,
   repeated failures, or coverage running out.
 
-  ## Stub behavior
-  Returns a fixed `:loaded` status with no coverage.
   """
   @spec status() :: Runtime.status()
   defdelegate status(), to: Runtime
+
+  @doc """
+  Requests an immediate schedule refresh.
+
+  Only one provider call runs at a time. Refresh requests made while a refresh
+  is running are coalesced into at most one follow-up refresh.
+  """
+  @spec refresh() :: :ok
+  defdelegate refresh(), to: Runtime
 end

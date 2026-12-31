@@ -10,18 +10,23 @@ defmodule Headways.Calculation do
   ## Policy
 
     1. Schedules are grouped into result keys:
-       * one child platform entry per `stop_id`, merging every route
-         departing from that platform;
+       * one child platform entry per `stop_id` and `route_id` pair. Routes
+         sharing a platform are not merged;
        * one parent station entry per `parent_stop_id`, merging every route
-         at that station (e.g. a combined Green Line headway), plus one entry
-         per route when more than one route is present (e.g. `"Green-D"`).
+         at that station (e.g. a combined Green Line headway). No per-route
+         entries are added; to get them, supply each route's schedules
+         separately.
+
+       A record with no `stop_id` does not contribute to platform entries, and
+       one with no `parent_stop_id` does not contribute to station entries.
     2. Duplicate records (same `trip_id` and departure instant) are dropped.
     3. Only departures within the half-open window `[start_time, end_time)`
        are used. A departure at exactly a boundary belongs to the later window.
     4. Intervals are computed between consecutive departures as absolute
        instants (so daylight saving transitions are handled), rounded to the
-       nearest whole minute, with a floor of `min_headway/0` minutes.
-    5. The range is the `{min, max}` of those intervals. No departures in the
+       nearest whole minute and floored to `@min_headway`.
+    5. The range is the `{min, max}` of those intervals. When they are equal,
+       `max` is raised by one minute (e.g. `{5, 6}`). No departures in the
        window gives `{:error, :no_service}`; a single departure gives
        `{:error, :insufficient_departures}`.
   """
